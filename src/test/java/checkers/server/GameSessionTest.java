@@ -98,18 +98,15 @@ class GameSessionTest {
         whiteMessages.clear();
         blackMessages.clear();
 
-        // Tura przeciwnika
         MoveResult wrongTurn = session.handleClientMessage(PlayerColor.BLACK, "A6-B5");
         assertFalse(wrongTurn.valid());
         assertEquals(PlayerColor.WHITE, session.getCurrentTurn());
 
-        // Błędny format (walidowany przez Move.parse)
         MoveResult badFormat = session.handleClientMessage(PlayerColor.WHITE, "Z9-X0");
         assertFalse(badFormat.valid());
         assertTrue(whiteMessages.stream().anyMatch(m -> m.contains("oczekiwany format ruchu")));
         assertEquals(PlayerColor.WHITE, session.getCurrentTurn());
 
-        // Poprawny ruch (normalizacja do wielkich liter przez Position.toNotation)
         MoveResult okMove = session.handleClientMessage(PlayerColor.WHITE, "b3-c4");
         assertTrue(okMove.valid());
         assertEquals(PlayerColor.BLACK, session.getCurrentTurn());
@@ -147,7 +144,7 @@ class GameSessionTest {
         blackMessages.clear();
 
         session.handleDisconnect(PlayerColor.WHITE);
-        session.handleDisconnect(PlayerColor.WHITE); // brak duplikatu
+        session.handleDisconnect(PlayerColor.WHITE); 
 
         assertEquals(List.of("INFO Przeciwnik (WHITE) opuścił grę. Koniec sesji."), blackMessages);
         assertFalse(session.handleClientMessage(PlayerColor.BLACK, "A6-B5").valid());

@@ -1,6 +1,8 @@
 package checkers.server;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.io.PrintWriter;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -9,6 +11,8 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import checkers.engine.GameEngine;
 import checkers.model.PlayerColor;
@@ -106,10 +110,55 @@ public class Server {
     }
 
     public static void main(String[] args) {
+        int port = 8888;
         try {
-            new Server(8888, true).start();
+            startPublicTunnel(port);
+            new Server(port, true).start();
         } catch (IOException e) {
             System.err.println("Nie udało się uruchomić serwera: " + e.getMessage());
         }
+    }
+
+    private static void startPublicTunnel(int localPort) throws IOException {
+        ProcessBuilder pb = new ProcessBuilder(
+                "ssh", "-tt",
+                "-o", "StrictHostKeyChecking=no",
+                "-p", "443",
+                "-R0:localhost:" + localPort,
+                "tcp@a.pinggy.io"
+        );
+        pb.redirectErrorStream(true);
+        Process process = pb.start();
+
+        Thread outputReader = new Thread(() -> {
+            Pattern urlPattern = Pattern.compile("tcp://([a-zA-Z0-9.-]+):(\\d+)");
+            boolean linkPrinted = false;
+
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (!linkPrinted) {
+                        Matcher matcher = urlPattern.matcher(line);
+                        if (matcher.find()) {
+                            String remoteLink = matcher.group(0);
+                            String host = matcher.group(1);
+                            String remotePort = matcher.group(2);
+
+                            System.out.println("\n=== LINKI DO GRY ===");
+                            System.out.println("Gracz 1 (lokalnie): tcp://localhost:" + localPort);
+                            System.out.println("Gracz 2 (internet): " + remoteLink);
+                            System.out.println("Komenda nc (G2):    nc " + host + " " + remotePort);
+                            System.out.println("====================\n");
+                            linkPrinted = true;
+                        }
+                    }
+                }
+            } catch (IOException ignored) {
+            }
+        });
+        outputReader.setDaemon(true);
+        outputReader.start();
+
+        Runtime.getRuntime().addShutdownHook(new Thread(process::destroyForcibly));
     }
 }

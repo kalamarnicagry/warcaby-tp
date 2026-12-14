@@ -65,7 +65,7 @@ class ServerTest {
             assertEquals("START Rozpoczynamy grę! Zaczyna WHITE.", in1.readLine());
             assertEquals("YOUR_TURN", in1.readLine());
 
-            // 3. klient odrzucony w trybie pojedynczej sesji
+           
             try (Socket s3 = connectClient(port);
                  BufferedReader in3 = new BufferedReader(new InputStreamReader(s3.getInputStream()))) {
                 String error = in3.readLine();
@@ -74,11 +74,10 @@ class ServerTest {
                 assertNull(in3.readLine());
             }
 
-            // Błędny ruch zwraca błąd tylko do nadawcy
+            
             out1.println("Z9-X0");
             assertTrue(in1.readLine().startsWith("ERROR"));
 
-            // Poprawny ruch trafia do obu graczy
             out1.println("b3-c4");
             assertEquals("MOVE WHITE B3-C4", in1.readLine());
             assertEquals("WAIT", in1.readLine());
