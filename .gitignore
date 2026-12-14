@@ -1,0 +1,20 @@
+target/
+*.class
+*.jar
+
+# IntelliJ IDEA
+.idea/
+*.iml
+out/
+
+# VS Code
+.vscode/
+
+# Eclipse
+.classpath
+.project
+.settings/
+
+# System
+.DS_Store
+Thumbs.db
