@@ -3,9 +3,11 @@ package checkers.server;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
+import checkers.engine.CheckersGameEngine;
 import checkers.engine.GameEngine;
 import checkers.model.Move;
 import checkers.model.MoveResult;
@@ -16,20 +18,18 @@ public class GameSession {
     private final GameEngine engine;
     private final Map<PlayerColor, ClientHandler> clients;
     private final Set<PlayerColor> assignedColors;
-    private PlayerColor fallbackTurn;
     private boolean started;
     private boolean finished;
 
     public GameSession() {
-        this(null);
+        this(new CheckersGameEngine());
     }
 
     public GameSession(GameEngine engine) {
         this.sessionId = UUID.randomUUID().toString();
-        this.engine = engine;
+        this.engine = Objects.requireNonNull(engine, "Silnik gry nie może być nullem.");
         this.clients = new EnumMap<>(PlayerColor.class);
         this.assignedColors = EnumSet.noneOf(PlayerColor.class);
-        this.fallbackTurn = PlayerColor.WHITE;
         this.started = false;
         this.finished = false;
     }
@@ -63,12 +63,10 @@ public class GameSession {
         if (clients.size() == 1) {
             handler.sendMessage("INFO Oczekiwanie na drugiego gracza...");
         } else if (clients.size() == 2) {
-            if (engine != null) {
-                engine.initializeBoard();
-            }
+            engine.initializeBoard();
             started = true;
             broadcast("START Rozpoczynamy grę! Zaczyna " + getCurrentTurn() + ".");
-            broadcastBoardIfAvailable();
+            broadcastBoard();
             notifyTurn();
         }
     }
@@ -95,21 +93,15 @@ public class GameSession {
             return err;
         }
 
-        MoveResult result;
-        if (engine != null) {
-            result = engine.applyMove(sender, move);
-            if (!result.valid()) {
-                sendTo(sender, "ERROR " + result.message());
-                return result;
-            }
-        } else {
-            fallbackTurn = fallbackTurn.opposite();
-            result = MoveResult.ok(false);
+        MoveResult result = engine.applyMove(sender, move);
+        if (!result.valid()) {
+            sendTo(sender, "ERROR " + result.message());
+            return result;
         }
 
         String formattedMove = move.from().toNotation() + "-" + move.to().toNotation();
         broadcast("MOVE " + sender + " " + formattedMove);
-        broadcastBoardIfAvailable();
+        broadcastBoard();
         notifyTurn();
         return result;
     }
@@ -121,12 +113,10 @@ public class GameSession {
         }
     }
 
-    private void broadcastBoardIfAvailable() {
-        if (engine != null) {
-            String serialized = engine.serializeBoard();
-            if (serialized != null && !serialized.isBlank()) {
-                broadcast("BOARD\n" + serialized);
-            }
+    private void broadcastBoard() {
+        String serialized = engine.serializeBoard();
+        if (serialized != null && !serialized.isBlank()) {
+            broadcast("BOARD\n" + serialized);
         }
     }
 
@@ -150,7 +140,7 @@ public class GameSession {
     }
 
     public synchronized PlayerColor getCurrentTurn() {
-        return engine != null ? engine.getCurrentTurn() : fallbackTurn;
+        return engine.getCurrentTurn();
     }
 
     public synchronized boolean isStarted() {

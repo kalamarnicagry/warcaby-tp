@@ -43,8 +43,15 @@ class ServerTest {
         return socket;
     }
 
+    private void assertBoardReceived(BufferedReader in) throws IOException {
+        assertEquals("BOARD", in.readLine());
+        String serialized = in.readLine();
+        assertNotNull(serialized);
+        assertEquals(64, serialized.length());
+    }
+
     @Test
-    void shouldHandleSingleSessionFlowAndRejectThirdPlayer() throws Exception {
+    void shouldHandleSingleSessionWithGameRulesAndRejectThirdPlayer() throws Exception {
         server = new Server(0, true);
         startServerAsync(server);
         int port = server.getLocalPort();
@@ -60,12 +67,13 @@ class ServerTest {
 
             assertEquals("WELCOME BLACK", in2.readLine());
             assertEquals("START Rozpoczynamy grę! Zaczyna WHITE.", in2.readLine());
+            assertBoardReceived(in2);
             assertEquals("WAIT", in2.readLine());
 
             assertEquals("START Rozpoczynamy grę! Zaczyna WHITE.", in1.readLine());
+            assertBoardReceived(in1);
             assertEquals("YOUR_TURN", in1.readLine());
 
-           
             try (Socket s3 = connectClient(port);
                  BufferedReader in3 = new BufferedReader(new InputStreamReader(s3.getInputStream()))) {
                 String error = in3.readLine();
@@ -74,14 +82,16 @@ class ServerTest {
                 assertNull(in3.readLine());
             }
 
-            
-            out1.println("Z9-X0");
+            out1.println("B3-C4");
             assertTrue(in1.readLine().startsWith("ERROR"));
 
-            out1.println("b3-c4");
-            assertEquals("MOVE WHITE B3-C4", in1.readLine());
+            out1.println("a3-b4");
+            assertEquals("MOVE WHITE A3-B4", in1.readLine());
+            assertBoardReceived(in1);
             assertEquals("WAIT", in1.readLine());
-            assertEquals("MOVE WHITE B3-C4", in2.readLine());
+
+            assertEquals("MOVE WHITE A3-B4", in2.readLine());
+            assertBoardReceived(in2);
             assertEquals("YOUR_TURN", in2.readLine());
         }
     }
@@ -106,22 +116,27 @@ class ServerTest {
             assertEquals("INFO Oczekiwanie na drugiego gracza...", inG1P1.readLine());
             assertEquals("WELCOME BLACK", inG1P2.readLine());
             assertEquals("START Rozpoczynamy grę! Zaczyna WHITE.", inG1P2.readLine());
+            assertBoardReceived(inG1P2);
             assertEquals("WAIT", inG1P2.readLine());
             assertEquals("START Rozpoczynamy grę! Zaczyna WHITE.", inG1P1.readLine());
+            assertBoardReceived(inG1P1);
             assertEquals("YOUR_TURN", inG1P1.readLine());
 
             assertEquals("WELCOME WHITE", inG2P1.readLine());
             assertEquals("INFO Oczekiwanie na drugiego gracza...", inG2P1.readLine());
             assertEquals("WELCOME BLACK", inG2P2.readLine());
             assertEquals("START Rozpoczynamy grę! Zaczyna WHITE.", inG2P2.readLine());
+            assertBoardReceived(inG2P2);
             assertEquals("WAIT", inG2P2.readLine());
             assertEquals("START Rozpoczynamy grę! Zaczyna WHITE.", inG2P1.readLine());
+            assertBoardReceived(inG2P1);
             assertEquals("YOUR_TURN", inG2P1.readLine());
 
             assertEquals(2, server.getSessions().size());
 
             outG1P1.println("C3-D4");
             assertEquals("MOVE WHITE C3-D4", inG1P2.readLine());
+            assertBoardReceived(inG1P2);
             assertEquals("YOUR_TURN", inG1P2.readLine());
             assertFalse(inG2P1.ready());
             assertFalse(inG2P2.ready());

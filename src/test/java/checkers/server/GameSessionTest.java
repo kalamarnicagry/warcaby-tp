@@ -11,8 +11,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import checkers.engine.GameEngine;
-import checkers.model.Move;
 import checkers.model.MoveResult;
 import checkers.model.PlayerColor;
 
@@ -35,36 +33,6 @@ class GameSessionTest {
         }
     }
 
-    private static class FakeGameEngine implements GameEngine {
-        boolean initialized = false;
-        PlayerColor turn = PlayerColor.WHITE;
-        boolean rejectNextMove = false;
-
-        @Override
-        public void initializeBoard() {
-            initialized = true;
-        }
-
-        @Override
-        public MoveResult applyMove(PlayerColor player, Move move) {
-            if (rejectNextMove) {
-                return MoveResult.error("Niedozwolony ruch wg silnika.");
-            }
-            turn = turn.opposite();
-            return MoveResult.ok(false);
-        }
-
-        @Override
-        public PlayerColor getCurrentTurn() {
-            return turn;
-        }
-
-        @Override
-        public String serializeBoard() {
-            return "SERIALIZED_BOARD";
-        }
-    }
-
     @BeforeEach
     @SuppressWarnings("unused")
     void setUp() {
@@ -73,7 +41,7 @@ class GameSessionTest {
         blackMessages = new ArrayList<>();
     }
 
-   @Test
+    @Test
     void shouldAssignColorsSequentiallyAndThrowWhenFull() {
         assertEquals(PlayerColor.WHITE, session.assignNextColor());
         session.registerClient(new StubClientHandler(session, PlayerColor.WHITE, whiteMessages));
@@ -82,59 +50,39 @@ class GameSessionTest {
         session.registerClient(new StubClientHandler(session, PlayerColor.BLACK, blackMessages));
 
         assertTrue(session.isFull());
-        IllegalStateException exception = assertThrows(
-                IllegalStateException.class,
-                () -> session.assignNextColor()
-        );
-        assertEquals("Sesja jest już pełna.", exception.getMessage());
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> session.assignNextColor());
+        assertEquals("Sesja jest już pełna.", ex.getMessage());
     }
 
     @Test
-    void shouldValidateMoveFormatUsingMoveParseAndEnforceTurnOrder() {
+    void shouldValidateGameRulesAndBroadcastBoardOnValidMoves() {
         session.registerClient(new StubClientHandler(session, PlayerColor.WHITE, whiteMessages));
-        assertFalse(session.handleClientMessage(PlayerColor.WHITE, "B3-C4").valid());
-
         session.registerClient(new StubClientHandler(session, PlayerColor.BLACK, blackMessages));
+        assertTrue(whiteMessages.stream().anyMatch(m -> m.startsWith("BOARD\n")));
+
         whiteMessages.clear();
         blackMessages.clear();
 
-        MoveResult wrongTurn = session.handleClientMessage(PlayerColor.BLACK, "A6-B5");
-        assertFalse(wrongTurn.valid());
+        MoveResult illegalMove = session.handleClientMessage(PlayerColor.WHITE, "B3-C4");
+        assertFalse(illegalMove.valid());
+        assertTrue(whiteMessages.contains("ERROR Dozwolone są wyłącznie ciemne pola."));
         assertEquals(PlayerColor.WHITE, session.getCurrentTurn());
 
-        MoveResult badFormat = session.handleClientMessage(PlayerColor.WHITE, "Z9-X0");
-        assertFalse(badFormat.valid());
-        assertTrue(whiteMessages.stream().anyMatch(m -> m.contains("oczekiwany format ruchu")));
-        assertEquals(PlayerColor.WHITE, session.getCurrentTurn());
-
-        MoveResult okMove = session.handleClientMessage(PlayerColor.WHITE, "b3-c4");
-        assertTrue(okMove.valid());
+        MoveResult validWhite = session.handleClientMessage(PlayerColor.WHITE, "A3-B4");
+        assertTrue(validWhite.valid());
         assertEquals(PlayerColor.BLACK, session.getCurrentTurn());
-        assertTrue(blackMessages.contains("MOVE WHITE B3-C4"));
+        assertTrue(blackMessages.contains("MOVE WHITE A3-B4"));
+        assertTrue(blackMessages.stream().anyMatch(m -> m.startsWith("BOARD\n")));
         assertTrue(blackMessages.contains("YOUR_TURN"));
-    }
 
-    @Test
-    void shouldDelegateToGameEngineWhenProvided() {
-        FakeGameEngine fakeEngine = new FakeGameEngine();
-        GameSession engineSession = new GameSession(fakeEngine);
+        MoveResult validBlack = session.handleClientMessage(PlayerColor.BLACK, "D6-C5");
+        assertTrue(validBlack.valid());
+        assertEquals(PlayerColor.WHITE, session.getCurrentTurn());
 
-        engineSession.registerClient(new StubClientHandler(engineSession, PlayerColor.WHITE, whiteMessages));
-        engineSession.registerClient(new StubClientHandler(engineSession, PlayerColor.BLACK, blackMessages));
-
-        assertTrue(fakeEngine.initialized);
-        assertTrue(whiteMessages.contains("BOARD\nSERIALIZED_BOARD"));
-
-        fakeEngine.rejectNextMove = true;
-        MoveResult rejected = engineSession.handleClientMessage(PlayerColor.WHITE, "B3-C4");
-        assertFalse(rejected.valid());
-        assertTrue(whiteMessages.contains("ERROR Niedozwolony ruch wg silnika."));
-        assertEquals(PlayerColor.WHITE, engineSession.getCurrentTurn());
-
-        fakeEngine.rejectNextMove = false;
-        MoveResult accepted = engineSession.handleClientMessage(PlayerColor.WHITE, "B3-C4");
-        assertTrue(accepted.valid());
-        assertEquals(PlayerColor.BLACK, engineSession.getCurrentTurn());
+        MoveResult captureMove = session.handleClientMessage(PlayerColor.WHITE, "B4-D6");
+        assertTrue(captureMove.valid());
+        assertTrue(captureMove.pieceCaptured());
+        assertEquals(PlayerColor.BLACK, session.getCurrentTurn());
     }
 
     @Test
@@ -144,9 +92,30 @@ class GameSessionTest {
         blackMessages.clear();
 
         session.handleDisconnect(PlayerColor.WHITE);
-        session.handleDisconnect(PlayerColor.WHITE); 
+        session.handleDisconnect(PlayerColor.WHITE);
 
         assertEquals(List.of("INFO Przeciwnik (WHITE) opuścił grę. Koniec sesji."), blackMessages);
-        assertFalse(session.handleClientMessage(PlayerColor.BLACK, "A6-B5").valid());
+        assertFalse(session.handleClientMessage(PlayerColor.BLACK, "B6-A5").valid());
+    }
+
+    @Test
+    void shouldRejectMovesBeforeStartOutOfTurnAndWithInvalidFormat() {
+        session.registerClient(new StubClientHandler(session, PlayerColor.WHITE, whiteMessages));
+        assertFalse(session.handleClientMessage(PlayerColor.WHITE, "A3-B4").valid());
+        assertTrue(whiteMessages.contains("ERROR Gra nie jest aktywna."));
+
+        session.registerClient(new StubClientHandler(session, PlayerColor.BLACK, blackMessages));
+        whiteMessages.clear();
+        blackMessages.clear();
+
+        MoveResult wrongTurn = session.handleClientMessage(PlayerColor.BLACK, "B6-A5");
+        assertFalse(wrongTurn.valid());
+        assertTrue(blackMessages.contains("ERROR Teraz tura przeciwnika (WHITE)."));
+        assertEquals(PlayerColor.WHITE, session.getCurrentTurn());
+
+        MoveResult badFormat = session.handleClientMessage(PlayerColor.WHITE, "Z9-X0");
+        assertFalse(badFormat.valid());
+        assertTrue(whiteMessages.stream().anyMatch(m -> m.contains("oczekiwany format ruchu")));
+        assertEquals(PlayerColor.WHITE, session.getCurrentTurn());
     }
 }

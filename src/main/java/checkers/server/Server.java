@@ -14,6 +14,7 @@ import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import checkers.engine.CheckersGameEngine;
 import checkers.engine.GameEngine;
 import checkers.model.PlayerColor;
 
@@ -27,17 +28,17 @@ public class Server {
     private volatile boolean running;
 
     public Server(int port) {
-        this(port, true, () -> null);
+        this(port, true, CheckersGameEngine::new);
     }
 
     public Server(int port, boolean singleSessionMode) {
-        this(port, singleSessionMode, () -> null);
+        this(port, singleSessionMode, CheckersGameEngine::new);
     }
 
     public Server(int port, boolean singleSessionMode, Supplier<GameEngine> engineFactory) {
         this.port = port;
         this.singleSessionMode = singleSessionMode;
-        this.engineFactory = engineFactory != null ? engineFactory : () -> null;
+        this.engineFactory = engineFactory != null ? engineFactory : CheckersGameEngine::new;
         this.sessions = new ArrayList<>();
         this.clientPool = Executors.newCachedThreadPool();
     }
