@@ -122,13 +122,19 @@ public class Server {
 
     private static void startPublicTunnel(int localPort) throws IOException {
         ProcessBuilder pb = new ProcessBuilder(
-                "ssh", "-tt",
+                "ssh", "-T",
                 "-o", "StrictHostKeyChecking=no",
+                "-o", "UserKnownHostsFile=/dev/null",
+                "-o", "ServerAliveInterval=30",
                 "-p", "443",
                 "-R0:localhost:" + localPort,
                 "tcp@a.pinggy.io"
         );
         pb.redirectErrorStream(true);
+        pb.environment().put("SSH_ASKPASS", "/bin/echo");
+        pb.environment().put("SSH_ASKPASS_REQUIRE", "force");
+        pb.environment().put("DISPLAY", ":0");
+
         Process process = pb.start();
 
         Thread outputReader = new Thread(() -> {
@@ -138,8 +144,9 @@ public class Server {
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
+                    String cleanLine = line.replaceAll("\\u001B\\[[;\\d]*[ -/]*[@-~]", "");
                     if (!linkPrinted) {
-                        Matcher matcher = urlPattern.matcher(line);
+                        Matcher matcher = urlPattern.matcher(cleanLine);
                         if (matcher.find()) {
                             String remoteLink = matcher.group(0);
                             String host = matcher.group(1);
@@ -151,6 +158,10 @@ public class Server {
                             System.out.println("Komenda nc (G2):    nc " + host + " " + remotePort);
                             System.out.println("====================\n");
                             linkPrinted = true;
+                        } else if (cleanLine.toLowerCase().contains("error")
+                                || cleanLine.toLowerCase().contains("denied")
+                                || cleanLine.toLowerCase().contains("refused")) {
+                            System.err.println("[TUNEL] " + cleanLine);
                         }
                     }
                 }
