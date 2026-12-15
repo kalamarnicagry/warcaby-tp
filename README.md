@@ -1,76 +1,61 @@
-# Warcaby (Checkers) — Aplikacja Klient–Serwer w Javie
+# Warcaby (Klient–Serwer TCP)
 
-Dw osobowe warcaby w architekturze klient–serwer z komunikacją opartą na gniazdach TCP (`java.net.Socket`) oraz interfejsem konsolowym. Projekt realizuje rozdzielenie modelu domeny, reguł gry, silnika rozgrywki, warstwy sieciowej i warstwy prezentacji.
+Konsolowa gra w warcaby dla dwóch graczy napisana w Javie 17. Komunikacja między graczami odbywa się przez gniazda TCP, a cała logika i walidacja ruchów działa po stronie serwera.
 
-## Wymagania
+## Co jest zaimplementowane
 
-- **Java 17** lub nowsza
-- **Apache Maven 3.8+**
-- Opcjonalnie klient `ssh` (do automatycznego zestawienia publicznego tunelu TCP przez `pinggy.io` przy uruchamianiu serwera)
-
-## Struktura projektu
-
-```text
-src/
-├── main/java/checkers/
-│   ├── client/          # Klient TCP (GameClient) oraz punkt startowy klienta (ClientMain)
-│   ├── engine/          # Interfejs GameEngine oraz silnik CheckersGameEngine
-│   ├── model/           # Model planszy i rozgrywki (Board, Field, Piece, Position, Move, MoveResult, PlayerColor)
-│   ├── rules/           # Wzorzec Strategia dla reguł ruchu (GameRules, MoveRuleStrategy, StandardStepStrategy, SingleCaptureStrategy)
-│   ├── server/          # Wielowątkowy serwer TCP (Server, GameSession, ClientHandler)
-│   └── ui/              # Interfejs UserInterface oraz widok konsolowy ConsoleUI
-└── test/java/checkers/  # Testy jednostkowe JUnit 5 (23 testy dla silnika, reguł, serwera, klienta i UI)
-```
-
-## Architektura i wzorce projektowe
-
-- **Wzorzec Strategia (`checkers.rules`):** `GameRules` weryfikuje warunki wstępne ruchu (granice planszy 8x8, ciemne pola, właściciel piona), a następnie deleguje walidację i wykonanie ruchu do implementacji interfejsu `MoveRuleStrategy` (`StandardStepStrategy` dla ruchu o 1 pole po przekątnej do przodu oraz `SingleCaptureStrategy` dla pojedynczego bicia o 2 pola po przekątnej).
-- **Odwrócenie zależności (DIP):** `GameSession` komunikuje się z logiką gry wyłącznie przez interfejs `GameEngine`, natomiast `GameClient` operuje wyłącznie na interfejsie `UserInterface`.
-- **Współbieżność po stronie serwera:** `Server` nasłuchuje na porcie `8888` i obsługuje każdego podłączonego gracza w osobnym wątku (`ClientHandler`) zarządzanym przez `ExecutorService`, a `GameSession` synchronizuje stan partii (`synchronized`).
+- Plansza 8x8 z klasycznym rozstawieniem po 12 pionów (`w` – białe, `b` – czarne).
+- Zwykły ruch o jedno pole po przekątnej do przodu.
+- Pojedyncze bicie piona przeciwnika po przekątnej (bez damek i wielokrotnych bić).
+- Pilnowanie kolejności tur oraz odrzucanie niepoprawnych ruchów po stronie serwera.
+- Możliwość gry lokalnie (dwa okna terminala) albo przez sieć dzięki automatycznemu tunelowi SSH (`pinggy.io`) uruchamianemu razem z serwerem.
 
 ## Kompilacja i testy
+
+Przed pierwszym uruchomieniem warto skompilować projekt i puścić testy jednostkowe (JUnit 5):
 
 ```bash
 mvn clean test
 ```
 
-## Uruchomienie gry
+## Jak uruchomić
 
-Po skompilowaniu projektu (`mvn compile` lub `mvn clean test`) uruchom aplikację w trzech osobnych oknach terminala:
+Po zbudowaniu projektu (`mvn compile` lub `mvn test`) otwieramy trzy terminale w głównym katalogu repozytorium:
 
-### 1. Serwer gry
+**1. Serwer** (nasłuchuje domyślnie na porcie `8888`):
 ```bash
 java -cp target/classes checkers.server.Server
 ```
-Serwer uruchamia nasłuch na `localhost:8888` oraz wypisuje w konsoli adres publicznego tunelu TCP (`host` i `port`) dla gracza łączącego się zdalnie.
+Przy starcie serwer wypisze w konsoli port lokalny oraz adres i port tunelu zdalnego.
 
-### 2. Gracz 1 (Białe — lokalnie)
+**2. Gracz 1 (Białe — lokalnie):**
 ```bash
 java -cp target/classes checkers.client.ClientMain
 ```
 
-### 3. Gracz 2 (Czarne — lokalnie lub przez internet)
-- **Lokalnie:**
+**3. Gracz 2 (Czarne):**
+- lokalnie na tym samym komputerze:
   ```bash
   java -cp target/classes checkers.client.ClientMain
   ```
-- **Zdalnie (podając host i port wypisane przez serwer):**
+- zdalnie (podając host i port wypisany przez serwer, bez przedrostka `tcp://`):
   ```bash
   java -cp target/classes checkers.client.ClientMain <host> <port>
   ```
 
-## Protokół komunikacji tekstowej (TCP)
+## Sterowanie w trakcie gry
 
-- **Klient $\rightarrow$ Serwer:**
-  - `<POLE_OD>-<POLE_DO>` (np. `A3-B4`) — wykonanie ruchu w notacji szachowej (`A`–`H`, `1`–`8`),
-  - `QUIT` — opuszczenie rozgrywki.
-- **Serwer $\rightarrow$ Klient:**
-  - `WELCOME <WHITE|BLACK>` — przydzielenie koloru piona,
-  - `INFO <tekst>` / `START <tekst>` — komunikaty informacyjne o stanie sesji,
-  - `BOARD` + w kolejnej linii 64-znakowy ciąg reprezentujący planszę (`w`, `b`, `.`),
-  - `MOVE <KOLOR> <RUCH>` — potwierdzenie zaakceptowanego ruchu,
-  - `YOUR_TURN` / `WAIT` — sterowanie turą graczy,
-  - `ERROR <powód>` — odrzucenie nieprawidłowej komendy lub ruchu.
+- Ruch wpisujemy w formacie `SKĄD-DOKĄD`, np. `A3-B4` lub `C3-D4` (wielkość liter nie ma znaczenia).
+- Wpisanie `QUIT` kończy połączenie i zamyka rozgrywkę.
+
+## Podział na pakiety
+
+- `checkers.model` — klasy planszy, pól, pionów, współrzędnych i reprezentacji ruchu (`Board`, `Field`, `Piece`, `Position`, `Move`, `MoveResult`, `PlayerColor`).
+- `checkers.rules` — sprawdzanie zasad gry (`GameRules` oraz strategie `StandardStepStrategy` i `SingleCaptureStrategy`).
+- `checkers.engine` — silnik rozgrywki trzymający stan planszy i aktualną turę (`GameEngine`, `CheckersGameEngine`).
+- `checkers.server` — serwer TCP, obsługa wątków klientów i przebiegu partii (`Server`, `GameSession`, `ClientHandler`).
+- `checkers.ui` — interfejs widoku (`UserInterface`) i rysowanie planszy w terminalu (`ConsoleUI`).
+- `checkers.client` — klient sieciowy łączący się z serwerem (`GameClient`, `ClientMain`).
 
 ## Diagram klas UML
 
@@ -286,35 +271,35 @@ classDiagram
         }
     }
 
-    Board *-- "64" Field : zawiera
-    Field o-- "0..1" Piece : przechowuje
-    Field --> Position : współrzędne
-    Piece --> PlayerColor : kolor
-    Move --> Position : from / to
+    Board *-- "64" Field
+    Field o-- "0..1" Piece
+    Field --> Position
+    Piece --> PlayerColor
+    Move --> Position
 
     StandardStepStrategy ..|> MoveRuleStrategy
     SingleCaptureStrategy ..|> MoveRuleStrategy
-    GameRules o-- "*" MoveRuleStrategy : deleguje walidację
-    GameRules ..> Board : modyfikuje
-    GameRules ..> Move : sprawdza
-    GameRules ..> MoveResult : zwraca
+    GameRules o-- "*" MoveRuleStrategy
+    GameRules ..> Board
+    GameRules ..> Move
+    GameRules ..> MoveResult
 
     CheckersGameEngine ..|> GameEngine
     CheckersGameEngine *-- Board
     CheckersGameEngine *-- GameRules
-    CheckersGameEngine --> PlayerColor : currentTurn
+    CheckersGameEngine --> PlayerColor
 
-    Server *-- "*" GameSession : zarządza sesjami
-    Server ..> GameEngine : tworzy przez fabrykę
-    Server ..> ClientHandler : uruchamia w puli wątków
-    GameSession o-- GameEngine : korzysta z kontraktu
-    GameSession o-- "0..2" ClientHandler : komunikuje graczy
+    Server *-- "*" GameSession
+    Server ..> GameEngine
+    Server ..> ClientHandler
+    GameSession o-- GameEngine
+    GameSession o-- "0..2" ClientHandler
     ClientHandler ..|> Runnable
-    ClientHandler --> GameSession : przekazuje komendy
-    ClientHandler --> PlayerColor : przypisany gracz
+    ClientHandler --> GameSession
+    ClientHandler --> PlayerColor
 
     ConsoleUI ..|> UserInterface
-    GameClient o-- UserInterface : wyświetla i pobiera ruch
-    ClientMain ..> GameClient : uruchamia
-    ClientMain ..> ConsoleUI : wstrzykuje
+    GameClient o-- UserInterface
+    ClientMain ..> GameClient
+    ClientMain ..> ConsoleUI
 ```
