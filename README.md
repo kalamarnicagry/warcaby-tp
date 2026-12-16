@@ -1,6 +1,6 @@
 # Warcaby (Klient–Serwer TCP)
 
-Konsolowa gra w warcaby dla dwóch graczy napisana w Javie 17. Komunikacja między graczami odbywa się przez gniazda TCP, a cała logika i walidacja ruchów działa po stronie serwera.
+Konsolowa gra w warcaby dla dwóch graczy, komunikacja między graczami odbywa się przez gniazda TCP, a cała logika i walidacja ruchów działa po stronie serwera.
 
 ## Co jest zaimplementowane
 
